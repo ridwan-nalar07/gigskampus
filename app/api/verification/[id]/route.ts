@@ -3,6 +3,14 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification, recordActivity } from "@/lib/activity";
 
+class VerificationReviewError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
 export async function PATCH(
   request: NextRequest,
   context: { params: { id: string } }
@@ -39,18 +47,25 @@ export async function PATCH(
       );
     }
 
-    const target = await prisma.verificationRequest.findUnique({
-      where: { id: context.params.id }
-    });
-
-    if (!target || target.status !== "PENDING") {
+    if (rejectionReason.length > 500) {
       return NextResponse.json(
-        { error: "Pengajuan verifikasi tidak ditemukan atau sudah diproses." },
-        { status: 404 }
+        { error: "Alasan penolakan maksimal 500 karakter." },
+        { status: 400 }
       );
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      const target = await tx.verificationRequest.findUnique({
+        where: { id: context.params.id }
+      });
+
+      if (!target || target.status !== "PENDING") {
+        throw new VerificationReviewError(
+          "Pengajuan verifikasi tidak ditemukan atau sudah diproses.",
+          404
+        );
+      }
+
       const saved = await tx.verificationRequest.update({
         where: { id: target.id },
         data: {
@@ -98,6 +113,9 @@ export async function PATCH(
 
     return NextResponse.json({ request: updated }, { status: 200 });
   } catch (error) {
+    if (error instanceof VerificationReviewError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Verification PATCH error:", error);
     return NextResponse.json(
       { error: "Gagal memproses pengajuan verifikasi." },

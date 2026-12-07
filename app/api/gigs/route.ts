@@ -12,6 +12,9 @@ export async function GET(request: NextRequest) {
     const q = searchParams.get("q")?.trim() ?? "";
     const categorySlug = searchParams.get("category")?.trim() ?? "";
     const statusFilter = searchParams.get("status")?.trim().toUpperCase() ?? "";
+    const maxPriceRaw = searchParams.get("maxPrice");
+    const maxPriceNum = maxPriceRaw ? Number(maxPriceRaw) : undefined;
+    const sort = searchParams.get("sort")?.trim() ?? "latest";
 
     if (mine) {
       const user = await getCurrentUser();
@@ -37,21 +40,33 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ gigs: myGigs }, { status: 200 });
     }
 
+    const orderBy =
+      sort === "price_asc"
+        ? ({ price: "asc" } as const)
+        : sort === "price_desc"
+          ? ({ price: "desc" } as const)
+          : ({ createdAt: "desc" } as const);
+
     const gigs = await prisma.gig.findMany({
       where: {
         status: "PUBLISHED",
         isActive: true,
         ...(categorySlug ? { category: { slug: categorySlug } } : {}),
+        ...(maxPriceNum && Number.isFinite(maxPriceNum) && maxPriceNum > 0
+          ? { price: { lte: maxPriceNum } }
+          : {}),
         ...(q
           ? {
               OR: [
                 { title: { contains: q } },
-                { description: { contains: q } }
+                { description: { contains: q } },
+                { category: { name: { contains: q } } },
+                { seller: { name: { contains: q } } }
               ]
             }
           : {})
       },
-      orderBy: { createdAt: "desc" },
+      orderBy,
       include: {
         category: { select: { id: true, name: true, slug: true } },
         seller: {
@@ -60,14 +75,26 @@ export async function GET(request: NextRequest) {
             name: true,
             faculty: true,
             major: true,
-            university: true
+            university: true,
+            verificationStatus: true
           }
         },
+        reviews: { select: { rating: true } },
         _count: { select: { reviews: true, orders: true } }
       }
     });
 
-    return NextResponse.json({ gigs }, { status: 200 });
+    const formatted = gigs.map(({ reviews, ...gig }) => ({
+      ...gig,
+      averageRating:
+        reviews.length > 0
+          ? Number(
+              (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
+            )
+          : null
+    }));
+
+    return NextResponse.json({ gigs: formatted }, { status: 200 });
   } catch (error) {
     console.error("Gigs GET error:", error);
     return NextResponse.json(

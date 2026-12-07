@@ -5,8 +5,13 @@ out
 !.env.example
 .DS_Store
 *.log
+*.tsbuildinfo
+coverage
 prisma/*.db
 prisma/*.db-journal
+prisma/*.db-wal
+prisma/*.db-shm
 storage/uploads/*
+
 
 

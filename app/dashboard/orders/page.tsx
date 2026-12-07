@@ -3,7 +3,11 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { OrdersClient, type OrderSummary } from "@/components/OrdersClient";
 
-export default async function DashboardOrdersPage() {
+export default async function DashboardOrdersPage({
+  searchParams
+}: {
+  searchParams: { role?: string };
+}) {
   const user = await getCurrentUser();
   if (!user) {
     redirect("/login");
@@ -32,6 +36,11 @@ export default async function DashboardOrdersPage() {
     sellerName: o.seller.name
   }));
 
+  const initialRole =
+    searchParams.role === "seller" || searchParams.role === "buyer"
+      ? searchParams.role
+      : undefined;
+
   return (
     <div className="space-y-6">
       <div>
@@ -46,7 +55,11 @@ export default async function DashboardOrdersPage() {
         </p>
       </div>
 
-      <OrdersClient currentUserId={user.id} orders={serialized} />
+      <OrdersClient
+        currentUserId={user.id}
+        orders={serialized}
+        initialRole={initialRole}
+      />
     </div>
   );
 }

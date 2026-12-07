@@ -1,9 +1,16 @@
 import crypto from "node:crypto";
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification, recordActivity } from "@/lib/activity";
 import { validateOrderCreateInput } from "@/lib/validation";
+
+function generateOrderCode(): string {
+  const year = new Date().getFullYear();
+  const randomSuffix = crypto.randomBytes(3).toString("hex").toUpperCase();
+  return `GK-${year}-${randomSuffix}`;
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -31,7 +38,8 @@ export async function GET(request: NextRequest) {
       include: {
         gig: { select: { id: true, title: true } },
         buyer: { select: { id: true, name: true } },
-        seller: { select: { id: true, name: true } }
+        seller: { select: { id: true, name: true } },
+        payment: true
       }
     });
 
@@ -88,65 +96,81 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const year = new Date().getFullYear();
-    const randomSuffix = crypto.randomBytes(2).toString("hex").toUpperCase();
-    const orderCode = `GK-${year}-${randomSuffix}`;
-
-    const order = await prisma.$transaction(async (tx) => {
-      const created = await tx.order.create({
-        data: {
-          orderCode,
-          gigId: gig.id,
-          buyerId: user.id,
-          sellerId: gig.sellerId,
-          gigTitleSnapshot: gig.title,
-          amount: gig.price,
-          deliveryDaysSnapshot: gig.deliveryDays,
-          maxRevisionsSnapshot: gig.revisions,
-          brief,
-          notes,
-          paymentMethod: "VIRTUAL_ACCOUNT",
-          paymentStatus: "PENDING",
-          status: "PENDING_PAYMENT",
-          payment: {
-            create: {
-              paymentReference: `PAY-${orderCode}`,
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const orderCode = generateOrderCode();
+      try {
+        const order = await prisma.$transaction(async (tx) => {
+          const created = await tx.order.create({
+            data: {
+              orderCode,
+              gigId: gig.id,
+              buyerId: user.id,
+              sellerId: gig.sellerId,
+              gigTitleSnapshot: gig.title,
               amount: gig.price,
+              deliveryDaysSnapshot: gig.deliveryDays,
+              maxRevisionsSnapshot: gig.revisions,
+              brief,
+              notes,
               paymentMethod: "VIRTUAL_ACCOUNT",
               paymentStatus: "PENDING",
-              provider: "UNCONFIGURED"
-            }
-          },
-          statusHistory: {
-            create: {
-              actorId: user.id,
-              fromStatus: null,
-              toStatus: "PENDING_PAYMENT",
-              note: "Pesanan dibuat oleh pembeli dan menunggu pembayaran."
-            }
-          }
+              status: "PENDING_PAYMENT",
+              payment: {
+                create: {
+                  paymentReference: `PAY-${orderCode}`,
+                  amount: gig.price,
+                  paymentMethod: "VIRTUAL_ACCOUNT",
+                  paymentStatus: "PENDING",
+                  provider: "UNCONFIGURED"
+                }
+              },
+              statusHistory: {
+                create: {
+                  actorId: user.id,
+                  fromStatus: null,
+                  toStatus: "PENDING_PAYMENT",
+                  note: "Pesanan dibuat oleh pembeli dan menunggu pembayaran."
+                }
+              }
+            },
+            include: { payment: true }
+          });
+
+          await createNotification(tx, {
+            userId: gig.sellerId,
+            title: "Pesanan Baru Masuk",
+            message: `${user.name} memesan jasa "${gig.title}" (${orderCode}).`,
+            type: "ORDER_NEW",
+            link: `/dashboard/orders/${created.id}`
+          });
+
+          await recordActivity(tx, {
+            userId: user.id,
+            type: "ORDER_CREATED",
+            description: `Membuat pesanan ${orderCode} untuk jasa "${gig.title}".`,
+            link: `/dashboard/orders/${created.id}`
+          });
+
+          return created;
+        });
+
+        return NextResponse.json({ order }, { status: 201 });
+      } catch (err) {
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === "P2002" &&
+          attempt < 2
+        ) {
+          continue;
         }
-      });
+        throw err;
+      }
+    }
 
-      await createNotification(tx, {
-        userId: gig.sellerId,
-        title: "Pesanan Baru Masuk",
-        message: `${user.name} memesan jasa "${gig.title}" (${orderCode}).`,
-        type: "ORDER_NEW",
-        link: `/dashboard/orders/${created.id}`
-      });
-
-      await recordActivity(tx, {
-        userId: user.id,
-        type: "ORDER_CREATED",
-        description: `Membuat pesanan ${orderCode} untuk jasa "${gig.title}".`,
-        link: `/dashboard/orders/${created.id}`
-      });
-
-      return created;
-    });
-
-    return NextResponse.json({ order }, { status: 201 });
+    return NextResponse.json(
+      { error: "Gagal menghasilkan kode pesanan unik. Coba lagi." },
+      { status: 500 }
+    );
   } catch (error) {
     console.error("Order POST error:", error);
     return NextResponse.json(

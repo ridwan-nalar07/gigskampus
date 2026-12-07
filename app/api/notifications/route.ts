@@ -54,3 +54,29 @@ export async function PATCH(request: NextRequest) {
     );
   }
 }
+
+export async function DELETE(request: NextRequest) {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return NextResponse.json({ error: "Anda belum login." }, { status: 401 });
+    }
+
+    const readOnly = request.nextUrl.searchParams.get("readOnly") !== "false";
+
+    const result = await prisma.notification.deleteMany({
+      where: {
+        userId: user.id,
+        ...(readOnly ? { isRead: true } : {})
+      }
+    });
+
+    return NextResponse.json({ ok: true, deletedCount: result.count }, { status: 200 });
+  } catch (error) {
+    console.error("Notification bulk DELETE error:", error);
+    return NextResponse.json(
+      { error: "Gagal membersihkan notifikasi." },
+      { status: 500 }
+    );
+  }
+}

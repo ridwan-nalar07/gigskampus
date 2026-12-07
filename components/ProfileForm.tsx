@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
+  EyeOff,
   ImagePlus,
   KeyRound,
   Save,
@@ -37,6 +39,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
   const [bio, setBio] = useState(user.bio ?? "");
   const [phone, setPhone] = useState(user.phone ?? "");
   const [avatar, setAvatar] = useState<string | null>(user.avatar);
+  const [avatarDirty, setAvatarDirty] = useState(false);
 
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -47,22 +50,28 @@ export function ProfileForm({ user }: ProfileFormProps) {
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [pwSaving, setPwSaving] = useState(false);
   const [pwError, setPwError] = useState("");
   const [pwSuccess, setPwSuccess] = useState("");
 
   async function handleAvatarUpload(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
 
     setError("");
-    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    const allowed = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
     if (!allowed.includes(file.type)) {
       setError("Foto profil harus berformat JPG, PNG, atau WEBP.");
+      input.value = "";
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
       setError("Ukuran foto profil maksimal 2 MB.");
+      input.value = "";
       return;
     }
 
@@ -82,10 +91,12 @@ export function ProfileForm({ user }: ProfileFormProps) {
         return;
       }
       setAvatar(data.url);
+      setAvatarDirty(true);
     } catch {
       setError("Gagal mengunggah foto profil.");
     } finally {
       setUploading(false);
+      input.value = "";
     }
   }
 
@@ -117,6 +128,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
         return;
       }
 
+      setAvatarDirty(false);
       setSuccess("Profil mahasiswa berhasil diperbarui.");
       router.refresh();
     } catch {
@@ -157,6 +169,7 @@ export function ProfileForm({ user }: ProfileFormProps) {
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
+      router.refresh();
     } catch {
       setPwError("Koneksi bermasalah saat mengubah password.");
     } finally {
@@ -171,13 +184,19 @@ export function ProfileForm({ user }: ProfileFormProps) {
         <h2 className="text-lg font-black text-[#182b5b]">Informasi Mahasiswa</h2>
 
         {error && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700">
+          <div
+            role="alert"
+            className="mt-4 flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-red-700"
+          >
             <AlertCircle size={16} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
         )}
         {success && (
-          <div className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700">
+          <div
+            role="status"
+            className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700"
+          >
             <CheckCircle2 size={16} />
             <span>{success}</span>
           </div>
@@ -193,34 +212,47 @@ export function ProfileForm({ user }: ProfileFormProps) {
                 <User size={26} />
               )}
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:bg-[#eff5ff] hover:text-[#245bd6]">
-                <ImagePlus size={14} />
-                <span>{uploading ? "Mengunggah..." : "Ubah Foto Profil"}</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleAvatarUpload}
-                  disabled={uploading}
-                  className="hidden"
-                />
-              </label>
-              {avatar && (
-                <button
-                  type="button"
-                  onClick={() => setAvatar(null)}
-                  className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100"
-                >
-                  <Trash2 size={13} />
-                  <span>Hapus</span>
-                </button>
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-bold text-slate-700 hover:border-blue-300 hover:bg-[#eff5ff] hover:text-[#245bd6]">
+                  <ImagePlus size={14} />
+                  <span>{uploading ? "Mengunggah..." : "Ubah Foto Profil"}</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleAvatarUpload}
+                    disabled={uploading}
+                    className="hidden"
+                  />
+                </label>
+                {avatar && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAvatar(null);
+                      setAvatarDirty(true);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-600 hover:bg-red-100"
+                  >
+                    <Trash2 size={13} />
+                    <span>Hapus</span>
+                  </button>
+                )}
+              </div>
+              {avatarDirty && (
+                <p className="text-[11px] font-semibold text-amber-700">
+                  Klik &quot;Simpan Perubahan Profil&quot; untuk menerapkan perubahan foto.
+                </p>
               )}
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="profile-name" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-name"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 Nama Lengkap *
               </label>
               <input
@@ -236,7 +268,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
             </div>
 
             <div>
-              <label htmlFor="profile-email" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-email"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 Email Mahasiswa *
               </label>
               <input
@@ -252,7 +287,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
 
           <div className="grid gap-4 sm:grid-cols-3">
             <div>
-              <label htmlFor="profile-nim" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-nim"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 NIM
               </label>
               <input
@@ -264,7 +302,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
               />
             </div>
             <div>
-              <label htmlFor="profile-faculty" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-faculty"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 Fakultas
               </label>
               <input
@@ -276,7 +317,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
               />
             </div>
             <div>
-              <label htmlFor="profile-major" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-major"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 Program Studi
               </label>
               <input
@@ -291,7 +335,10 @@ export function ProfileForm({ user }: ProfileFormProps) {
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="profile-phone" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+              <label
+                htmlFor="profile-phone"
+                className="mb-1 block text-xs font-bold uppercase text-slate-600"
+              >
                 Nomor Kontak / WhatsApp (Opsional)
               </label>
               <input
@@ -317,9 +364,15 @@ export function ProfileForm({ user }: ProfileFormProps) {
           </div>
 
           <div>
-            <label htmlFor="profile-bio" className="mb-1 block text-xs font-bold uppercase text-slate-600">
-              Deskripsi / Bio Singkat
-            </label>
+            <div className="mb-1 flex items-center justify-between">
+              <label
+                htmlFor="profile-bio"
+                className="block text-xs font-bold uppercase text-slate-600"
+              >
+                Deskripsi / Bio Singkat
+              </label>
+              <span className="text-[11px] text-slate-400">{bio.length}/500</span>
+            </div>
             <textarea
               id="profile-bio"
               rows={3}
@@ -353,57 +406,104 @@ export function ProfileForm({ user }: ProfileFormProps) {
         </p>
 
         {pwError && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700">
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-semibold text-red-700"
+          >
             {pwError}
           </div>
         )}
         {pwSuccess && (
-          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700">
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-700"
+          >
             {pwSuccess}
           </div>
         )}
 
         <form onSubmit={handlePasswordSubmit} className="mt-5 space-y-4">
           <div>
-            <label htmlFor="pw-current" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="pw-current"
+              className="mb-1 block text-xs font-bold uppercase text-slate-600"
+            >
               Password Lama *
             </label>
-            <input
-              id="pw-current"
-              type="password"
-              required
-              value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
-            />
+            <div className="relative">
+              <input
+                id="pw-current"
+                type={showCurrentPw ? "text" : "password"}
+                required
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowCurrentPw((v) => !v)}
+                aria-label="Toggle password lama"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                {showCurrentPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </div>
+
           <div>
-            <label htmlFor="pw-new" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="pw-new"
+              className="mb-1 block text-xs font-bold uppercase text-slate-600"
+            >
               Password Baru (min. 6 karakter) *
             </label>
-            <input
-              id="pw-new"
-              type="password"
-              required
-              minLength={6}
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
-            />
+            <div className="relative">
+              <input
+                id="pw-new"
+                type={showNewPw ? "text" : "password"}
+                required
+                minLength={6}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowNewPw((v) => !v)}
+                aria-label="Toggle password baru"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                {showNewPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </div>
+
           <div>
-            <label htmlFor="pw-confirm" className="mb-1 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="pw-confirm"
+              className="mb-1 block text-xs font-bold uppercase text-slate-600"
+            >
               Konfirmasi Password Baru *
             </label>
-            <input
-              id="pw-confirm"
-              type="password"
-              required
-              minLength={6}
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
-            />
+            <div className="relative">
+              <input
+                id="pw-confirm"
+                type={showConfirmPw ? "text" : "password"}
+                required
+                minLength={6}
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 pr-10 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
+              />
+              <button
+                type="button"
+                onClick={() => setShowConfirmPw((v) => !v)}
+                aria-label="Toggle konfirmasi password baru"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+              >
+                {showConfirmPw ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </div>
 
           <button

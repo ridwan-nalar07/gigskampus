@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
 const ALLOWED_FOLDERS = new Set(["gigs", "avatars"]);
+const ALLOWED_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 function detectImageType(buffer: Buffer): { ext: string; mime: string } | null {
   if (buffer.length < 12) return null;
@@ -14,12 +15,16 @@ function detectImageType(buffer: Buffer): { ext: string; mime: string } | null {
   if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return { ext: "jpg", mime: "image/jpeg" };
   }
-  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  // PNG: 89 50 4E 47 0D 0A 1A 0A (full 8-byte signature)
   if (
     buffer[0] === 0x89 &&
     buffer[1] === 0x50 &&
     buffer[2] === 0x4e &&
-    buffer[3] === 0x47
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
   ) {
     return { ext: "png", mime: "image/png" };
   }
@@ -44,7 +49,8 @@ export async function POST(request: NextRequest) {
     const formData = await request.formData();
     const file = formData.get("file");
     const rawFolder = formData.get("folder");
-    const folder = typeof rawFolder === "string" && ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : "gigs";
+    const folder =
+      typeof rawFolder === "string" && ALLOWED_FOLDERS.has(rawFolder) ? rawFolder : "gigs";
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "File gambar wajib dipilih." }, { status: 400 });
@@ -61,8 +67,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const allowedMimes = new Set(["image/jpeg", "image/png", "image/webp"]);
-    if (!allowedMimes.has(file.type)) {
+    if (file.type && !ALLOWED_MIMES.has(file.type.toLowerCase())) {
       return NextResponse.json(
         { error: "Format gambar harus JPG, PNG, atau WEBP." },
         { status: 400 }

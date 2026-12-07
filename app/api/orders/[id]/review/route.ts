@@ -1,7 +1,17 @@
+import { Prisma } from "@prisma/client";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { createNotification, recordActivity } from "@/lib/activity";
+import { validateReviewInput } from "@/lib/validation";
+
+class ReviewError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export async function POST(
   request: NextRequest,
@@ -13,58 +23,38 @@ export async function POST(
       return NextResponse.json({ error: "Anda belum login." }, { status: 401 });
     }
 
-    const body = (await request.json().catch(() => null)) as Record<
-      string,
-      unknown
-    > | null;
-    if (!body) {
-      return NextResponse.json({ error: "Data ulasan tidak valid." }, { status: 400 });
+    const body = await request.json().catch(() => null);
+    const validated = validateReviewInput(body);
+    if (!validated.ok) {
+      return NextResponse.json({ error: validated.error }, { status: 400 });
     }
 
-    const rating = Number(body.rating);
-    const comment = typeof body.comment === "string" ? body.comment.trim() : "";
-
-    if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-      return NextResponse.json(
-        { error: "Rating harus berupa angka 1 sampai 5." },
-        { status: 400 }
-      );
-    }
-
-    if (comment.length < 5 || comment.length > 1000) {
-      return NextResponse.json(
-        { error: "Ulasan minimal 5 karakter (maksimal 1000 karakter)." },
-        { status: 400 }
-      );
-    }
-
-    const order = await prisma.order.findUnique({
-      where: { id: context.params.id },
-      include: { review: true }
-    });
-
-    if (!order || order.buyerId !== user.id) {
-      return NextResponse.json(
-        { error: "Anda tidak memiliki izin memberi ulasan untuk pesanan ini." },
-        { status: 403 }
-      );
-    }
-
-    if (order.status !== "COMPLETED") {
-      return NextResponse.json(
-        { error: "Ulasan hanya dapat diberikan setelah pesanan selesai." },
-        { status: 400 }
-      );
-    }
-
-    if (order.review) {
-      return NextResponse.json(
-        { error: "Pesanan ini sudah diberi ulasan." },
-        { status: 409 }
-      );
-    }
+    const { rating, comment } = validated.data;
 
     const review = await prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: context.params.id },
+        include: { review: true }
+      });
+
+      if (!order || order.buyerId !== user.id) {
+        throw new ReviewError(
+          "Anda tidak memiliki izin memberi ulasan untuk pesanan ini.",
+          403
+        );
+      }
+
+      if (order.status !== "COMPLETED") {
+        throw new ReviewError(
+          "Ulasan hanya dapat diberikan setelah pesanan selesai.",
+          400
+        );
+      }
+
+      if (order.review) {
+        throw new ReviewError("Pesanan ini sudah diberi ulasan.", 409);
+      }
+
       const created = await tx.review.create({
         data: {
           rating,
@@ -95,6 +85,15 @@ export async function POST(
 
     return NextResponse.json({ review }, { status: 201 });
   } catch (error) {
+    if (error instanceof ReviewError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return NextResponse.json(
+        { error: "Pesanan ini sudah diberi ulasan." },
+        { status: 409 }
+      );
+    }
     console.error("Order review POST error:", error);
     return NextResponse.json(
       { error: "Gagal mengirim ulasan." },

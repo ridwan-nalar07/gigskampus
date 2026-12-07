@@ -23,7 +23,12 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const filePath = path.join(process.cwd(), "storage", "uploads", folder, filename);
+  const baseDir = path.resolve(process.cwd(), "storage", "uploads", folder);
+  const filePath = path.resolve(baseDir, filename);
+  if (!filePath.startsWith(baseDir + path.sep)) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  }
+
   try {
     const data = await fs.readFile(filePath);
     const ext = path.extname(filename).toLowerCase();
@@ -31,7 +36,9 @@ export async function GET(
       status: 200,
       headers: {
         "Content-Type": MIME_BY_EXT[ext] ?? "application/octet-stream",
-        "Cache-Control": "public, max-age=31536000, immutable"
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; sandbox"
       }
     });
   } catch {

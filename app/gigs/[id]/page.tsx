@@ -1,10 +1,24 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Clock, GraduationCap, RefreshCw, Star } from "lucide-react";
+import {
+  ArrowLeft,
+  BadgeCheck,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  RefreshCw,
+  Star
+} from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { OrderCreateForm } from "@/components/OrderCreateForm";
+import { StartChatButton } from "@/components/StartChatButton";
 import { getCurrentUser } from "@/lib/auth";
-import { formatRupiah, VERIFICATION_STATUS_META } from "@/lib/constants";
+import {
+  formatDateID,
+  formatRupiah,
+  getInitials,
+  VERIFICATION_STATUS_META
+} from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -24,6 +38,7 @@ export default async function GigDetailPage({
           select: {
             id: true,
             name: true,
+            avatar: true,
             university: true,
             faculty: true,
             major: true,
@@ -34,6 +49,11 @@ export default async function GigDetailPage({
         reviews: {
           orderBy: { createdAt: "desc" },
           include: { reviewer: { select: { name: true } } }
+        },
+        _count: {
+          select: {
+            orders: { where: { status: "COMPLETED" } }
+          }
         }
       }
     })
@@ -57,12 +77,20 @@ export default async function GigDetailPage({
       <header className="sticky top-0 z-20 bg-[#101114] text-white">
         <div className="mx-auto flex h-[68px] w-[min(1160px,calc(100%-32px))] items-center justify-between gap-4">
           <BrandLogo />
-          <Link
-            href={user ? "/dashboard" : "/login"}
-            className="rounded-xl bg-[#2862dc] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#1e53c5]"
-          >
-            {user ? "Dashboard" : "Login"}
-          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/gigs"
+              className="rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10 hover:text-white sm:text-sm"
+            >
+              Katalog Jasa
+            </Link>
+            <Link
+              href={user ? "/dashboard" : `/login?next=${encodeURIComponent(`/gigs/${gig.id}`)}`}
+              className="rounded-xl bg-[#2862dc] px-5 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1e53c5] sm:text-sm"
+            >
+              {user ? "Dashboard" : "Login"}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -98,6 +126,12 @@ export default async function GigDetailPage({
                       {avgRating} ({gig.reviews.length} ulasan)
                     </span>
                   )}
+                  {gig._count.orders > 0 && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                      <CheckCircle2 size={12} />
+                      {gig._count.orders} pesanan selesai
+                    </span>
+                  )}
                   {gig.status !== "PUBLISHED" && (
                     <span className="rounded-full bg-slate-200 px-3 py-1 text-xs font-bold text-slate-700">
                       {gig.status} (Hanya terlihat oleh Anda)
@@ -125,13 +159,25 @@ export default async function GigDetailPage({
                 Ulasan Mahasiswa ({gig.reviews.length})
               </h2>
               {gig.reviews.length === 0 ? (
-                <p className="mt-2 text-sm text-slate-500">Belum ada ulasan untuk jasa ini.</p>
+                <p className="mt-2 text-sm text-slate-500">
+                  Belum ada ulasan untuk jasa ini.
+                </p>
               ) : (
                 <div className="mt-4 space-y-3">
                   {gig.reviews.map((rev) => (
-                    <div key={rev.id} className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-bold text-[#182b5b]">{rev.reviewer.name}</span>
+                    <div
+                      key={rev.id}
+                      className="rounded-xl border border-slate-100 bg-slate-50 p-4"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="text-sm font-bold text-[#182b5b]">
+                            {rev.reviewer.name}
+                          </span>
+                          <span className="ml-2 text-[11px] text-slate-400">
+                            • {formatDateID(rev.createdAt)}
+                          </span>
+                        </div>
                         <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
                           <Star size={14} className="fill-amber-400 text-amber-400" />
                           {rev.rating}/5
@@ -147,8 +193,12 @@ export default async function GigDetailPage({
 
           <aside className="space-y-5">
             <div className="rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Mulai dari</p>
-              <p className="mt-1 text-3xl font-black text-[#182b5b]">{formatRupiah(gig.price)}</p>
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                Mulai dari
+              </p>
+              <p className="mt-1 text-3xl font-black text-[#182b5b]">
+                {formatRupiah(gig.price)}
+              </p>
               <div className="mt-2 flex flex-wrap gap-3 text-xs font-medium text-slate-600">
                 <span className="inline-flex items-center gap-1.5">
                   <Clock size={15} className="text-[#2862dc]" />
@@ -166,18 +216,43 @@ export default async function GigDetailPage({
                     Penyedia Jasa
                   </p>
                   {verifMeta && (
-                    <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verifMeta.className}`}>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${verifMeta.className}`}
+                    >
                       {verifMeta.label}
                     </span>
                   )}
                 </div>
-                <p className="mt-1 text-base font-extrabold text-[#182b5b]">{gig.seller.name}</p>
-                <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-slate-600">
-                  <GraduationCap size={14} className="text-[#ff922e]" />
-                  <span>{gig.seller.university}</span>
-                </p>
+
+                <div className="mt-2.5 flex items-center gap-3">
+                  <div className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full bg-[#eff5ff] text-xs font-black text-[#245bd6] ring-1 ring-blue-100">
+                    {gig.seller.avatar ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={gig.seller.avatar}
+                        alt={gig.seller.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      getInitials(gig.seller.name)
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1 truncate text-base font-extrabold text-[#182b5b]">
+                      <span className="truncate">{gig.seller.name}</span>
+                      {gig.seller.verificationStatus === "VERIFIED" && (
+                        <BadgeCheck size={15} className="shrink-0 text-emerald-600" />
+                      )}
+                    </p>
+                    <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-600">
+                      <GraduationCap size={13} className="shrink-0 text-[#ff922e]" />
+                      <span className="truncate">{gig.seller.university}</span>
+                    </p>
+                  </div>
+                </div>
+
                 {(gig.seller.faculty || gig.seller.major) && (
-                  <p className="mt-1 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-slate-500">
                     {[gig.seller.faculty, gig.seller.major].filter(Boolean).join(" • ")}
                   </p>
                 )}
@@ -186,7 +261,7 @@ export default async function GigDetailPage({
                 )}
               </div>
 
-              <div className="mt-5">
+              <div className="mt-5 space-y-3">
                 {isOwner ? (
                   <Link
                     href={`/dashboard/gigs/${gig.id}/edit`}
@@ -195,10 +270,13 @@ export default async function GigDetailPage({
                     Edit Jasa di Dashboard
                   </Link>
                 ) : user ? (
-                  <OrderCreateForm gigId={gig.id} />
+                  <>
+                    <OrderCreateForm gigId={gig.id} />
+                    <StartChatButton gigId={gig.id} label="Tanya Penjual Terlebih Dahulu" />
+                  </>
                 ) : (
                   <Link
-                    href="/login"
+                    href={`/login?next=${encodeURIComponent(`/gigs/${gig.id}`)}`}
                     className="block w-full rounded-xl bg-[#2862dc] px-4 py-3 text-center text-sm font-extrabold text-white transition hover:bg-[#1e53c5]"
                   >
                     Login untuk Memesan Jasa

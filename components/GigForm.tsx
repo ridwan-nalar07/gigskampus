@@ -12,7 +12,7 @@ import {
   Send,
   Trash2
 } from "lucide-react";
-import type { GigStatus } from "@/lib/constants";
+import { formatRupiah, type GigStatus } from "@/lib/constants";
 
 interface CategoryOption {
   id: string;
@@ -65,18 +65,24 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
+  const numericPrice = Number(price);
+  const showPricePreview = Number.isFinite(numericPrice) && numericPrice > 0;
+
   async function handleImageChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const input = event.target;
+    const file = input.files?.[0];
     if (!file) return;
 
     setError("");
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
     if (!allowedTypes.includes(file.type)) {
       setError("Format gambar harus JPG, PNG, atau WEBP.");
+      input.value = "";
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
       setError("Ukuran gambar maksimal 2 MB.");
+      input.value = "";
       return;
     }
 
@@ -102,6 +108,7 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
       setError("Gagal mengunggah gambar. Periksa koneksi Anda.");
     } finally {
       setUploading(false);
+      input.value = "";
     }
   }
 
@@ -147,7 +154,9 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
           ? "Perubahan jasa berhasil disimpan."
           : targetStatus === "DRAFT"
             ? "Jasa berhasil disimpan sebagai Draft."
-            : "Jasa berhasil dipublikasikan!"
+            : targetStatus === "INACTIVE"
+              ? "Jasa berhasil disimpan sebagai Nonaktif."
+              : "Jasa berhasil dipublikasikan!"
       );
 
       setTimeout(() => {
@@ -159,6 +168,16 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
       setSubmitting(false);
     }
   }
+
+  const primaryButtonLabel = submitting
+    ? "Menyimpan..."
+    : mode === "edit"
+      ? "Simpan Perubahan"
+      : status === "PUBLISHED"
+        ? "Simpan & Publikasikan"
+        : status === "DRAFT"
+          ? "Simpan sebagai Draft"
+          : "Simpan sebagai Nonaktif";
 
   return (
     <div className="max-w-3xl rounded-[24px] border border-slate-200/80 bg-white p-6 shadow-sm sm:p-8">
@@ -200,9 +219,17 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
         className="space-y-5"
       >
         <div>
-          <label htmlFor="gig-title" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
-            Judul Jasa *
-          </label>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label
+              htmlFor="gig-title"
+              className="block text-xs font-bold uppercase text-slate-600"
+            >
+              Judul Jasa *
+            </label>
+            <span className="text-[11px] text-slate-400">
+              {title.trim().length}/120
+            </span>
+          </div>
           <input
             id="gig-title"
             type="text"
@@ -218,7 +245,10 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
 
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label htmlFor="gig-category" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="gig-category"
+              className="mb-1.5 block text-xs font-bold uppercase text-slate-600"
+            >
               Kategori *
             </label>
             <select
@@ -236,7 +266,10 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
           </div>
 
           <div>
-            <label htmlFor="gig-status" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="gig-status"
+              className="mb-1.5 block text-xs font-bold uppercase text-slate-600"
+            >
               Status Publikasi *
             </label>
             <select
@@ -255,7 +288,10 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
 
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
-            <label htmlFor="gig-price" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="gig-price"
+              className="mb-1.5 block text-xs font-bold uppercase text-slate-600"
+            >
               Harga (Rp) *
             </label>
             <input
@@ -269,9 +305,17 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
               onChange={(e) => setPrice(e.target.value)}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5 text-sm outline-none focus:border-[#2862dc] focus:bg-white"
             />
+            {showPricePreview && (
+              <p className="mt-1 text-[11px] font-semibold text-slate-500">
+                Pratinjau: {formatRupiah(numericPrice)}
+              </p>
+            )}
           </div>
           <div>
-            <label htmlFor="gig-days" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="gig-days"
+              className="mb-1.5 block text-xs font-bold uppercase text-slate-600"
+            >
               Estimasi Pengerjaan (Hari) *
             </label>
             <input
@@ -286,7 +330,10 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
             />
           </div>
           <div>
-            <label htmlFor="gig-revisions" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
+            <label
+              htmlFor="gig-revisions"
+              className="mb-1.5 block text-xs font-bold uppercase text-slate-600"
+            >
               Jumlah Revisi *
             </label>
             <input
@@ -303,9 +350,17 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
         </div>
 
         <div>
-          <label htmlFor="gig-description" className="mb-1.5 block text-xs font-bold uppercase text-slate-600">
-            Deskripsi Jasa *
-          </label>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label
+              htmlFor="gig-description"
+              className="block text-xs font-bold uppercase text-slate-600"
+            >
+              Deskripsi Jasa *
+            </label>
+            <span className="text-[11px] text-slate-400">
+              {description.trim().length}/2000
+            </span>
+          </div>
           <textarea
             id="gig-description"
             required
@@ -379,16 +434,10 @@ export function GigForm({ mode, categories, initialData }: GigFormProps) {
             className="inline-flex items-center gap-2 rounded-xl bg-[#2862dc] px-5 py-3 text-sm font-extrabold text-white transition hover:bg-[#1e53c5] disabled:opacity-60"
           >
             <Send size={15} />
-            <span>
-              {submitting
-                ? "Menyimpan..."
-                : mode === "edit"
-                  ? "Simpan Perubahan"
-                  : "Simpan & Publikasikan"}
-            </span>
+            <span>{primaryButtonLabel}</span>
           </button>
 
-          {mode === "create" && (
+          {mode === "create" && status !== "DRAFT" && (
             <button
               type="button"
               disabled={submitting || uploading}

@@ -5,6 +5,9 @@ export const ALLOWED_STUDENT_DOMAINS = [
   "@student.gigskampus.test"
 ] as const;
 
+const LOCAL_UPLOAD_REGEX =
+  /^\/api\/uploads\/(gigs|avatars)\/[a-zA-Z0-9_-]+\.(jpg|jpeg|png|webp)$/;
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
@@ -17,6 +20,37 @@ export function isAllowedStudentEmail(email: string): boolean {
   const normalized = normalizeEmail(email);
   if (!isValidEmailFormat(normalized)) return false;
   return ALLOWED_STUDENT_DOMAINS.some((domain) => normalized.endsWith(domain));
+}
+
+export function isValidLocalUploadUrl(url: string): boolean {
+  return LOCAL_UPLOAD_REGEX.test(url);
+}
+
+export function isSafeExternalUrl(url: string): boolean {
+  if (!url || url.length > 1000) return false;
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+export function sanitizeRedirectPath(
+  nextPath: string | null | undefined,
+  fallback = "/dashboard"
+): string {
+  if (!nextPath || typeof nextPath !== "string") return fallback;
+  const trimmed = nextPath.trim();
+  if (
+    !trimmed.startsWith("/") ||
+    trimmed.startsWith("//") ||
+    trimmed.includes("\\") ||
+    /[\r\n\0]/.test(trimmed)
+  ) {
+    return fallback;
+  }
+  return trimmed;
 }
 
 export function validateLoginInput(body: unknown):
@@ -97,7 +131,10 @@ export function validateGigInput(body: unknown):
   }
 
   if (!Number.isInteger(rawPrice) || rawPrice < 5000 || rawPrice > 50000000) {
-    return { ok: false, error: "Harga jasa harus bilangan bulat positif antara Rp5.000 hingga Rp50.000.000." };
+    return {
+      ok: false,
+      error: "Harga jasa harus bilangan bulat positif antara Rp5.000 hingga Rp50.000.000."
+    };
   }
 
   if (!Number.isInteger(rawDays) || rawDays < 1 || rawDays > 60) {
@@ -112,12 +149,12 @@ export function validateGigInput(body: unknown):
     return { ok: false, error: "Status publikasi jasa tidak valid." };
   }
 
-  if (
-    thumbnailUrl &&
-    !thumbnailUrl.startsWith("/api/uploads/") &&
-    !thumbnailUrl.startsWith("https://")
-  ) {
-    return { ok: false, error: "URL thumbnail jasa tidak valid." };
+  if (thumbnailUrl) {
+    const validLocal = isValidLocalUploadUrl(thumbnailUrl);
+    const validHttps = thumbnailUrl.startsWith("https://") && isSafeExternalUrl(thumbnailUrl);
+    if (!validLocal && !validHttps) {
+      return { ok: false, error: "URL thumbnail jasa tidak valid." };
+    }
   }
 
   const status = rawStatus as GigStatus;
@@ -195,6 +232,14 @@ export function validateProfileInput(body: unknown):
     return { ok: false, error: "NIM maksimal 30 karakter." };
   }
 
+  if (faculty && faculty.length > 80) {
+    return { ok: false, error: "Nama fakultas maksimal 80 karakter." };
+  }
+
+  if (major && major.length > 80) {
+    return { ok: false, error: "Nama program studi maksimal 80 karakter." };
+  }
+
   if (bio && bio.length > 500) {
     return { ok: false, error: "Bio maksimal 500 karakter." };
   }
@@ -203,7 +248,7 @@ export function validateProfileInput(body: unknown):
     return { ok: false, error: "Format nomor kontak tidak valid (8–20 digit)." };
   }
 
-  if (avatar && !avatar.startsWith("/api/uploads/")) {
+  if (avatar && !isValidLocalUploadUrl(avatar)) {
     return { ok: false, error: "Path foto profil tidak valid." };
   }
 
@@ -269,6 +314,49 @@ export function validateOrderCreateInput(body: unknown):
   return { ok: true, data: { gigId, brief, notes } };
 }
 
+export function validateDeliveryUrl(rawUrl: unknown):
+  | { ok: true; url: string | null }
+  | { ok: false; error: string } {
+  if (rawUrl === undefined || rawUrl === null || rawUrl === "") {
+    return { ok: true, url: null };
+  }
+  if (typeof rawUrl !== "string") {
+    return { ok: false, error: "Tautan hasil pekerjaan tidak valid." };
+  }
+  const trimmed = rawUrl.trim();
+  if (!trimmed) {
+    return { ok: true, url: null };
+  }
+  if (!isSafeExternalUrl(trimmed)) {
+    return {
+      ok: false,
+      error: "Tautan hasil pekerjaan harus berupa URL http:// atau https:// yang valid."
+    };
+  }
+  return { ok: true, url: trimmed };
+}
+
+export function validateReviewInput(body: unknown):
+  | { ok: true; data: { rating: number; comment: string } }
+  | { ok: false; error: string } {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Data ulasan tidak valid." };
+  }
+  const input = body as Record<string, unknown>;
+  const rating = Number(input.rating);
+  const comment = typeof input.comment === "string" ? input.comment.trim() : "";
+
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    return { ok: false, error: "Rating harus berupa angka 1 sampai 5." };
+  }
+
+  if (comment.length < 5 || comment.length > 1000) {
+    return { ok: false, error: "Ulasan minimal 5 karakter (maksimal 1000 karakter)." };
+  }
+
+  return { ok: true, data: { rating, comment } };
+}
+
 export function validateVerificationInput(body: unknown):
   | {
       ok: true;
@@ -302,6 +390,25 @@ export function validateVerificationInput(body: unknown):
   }
 
   return { ok: true, data: { studentId, faculty, major, documentNote } };
+}
+
+export function validateMessageInput(body: unknown):
+  | { ok: true; data: { content: string } }
+  | { ok: false; error: string } {
+  if (!body || typeof body !== "object") {
+    return { ok: false, error: "Data pesan tidak valid." };
+  }
+  const input = body as Record<string, unknown>;
+  const content = typeof input.content === "string" ? input.content.trim() : "";
+
+  if (content.length < 1 || content.length > 2000) {
+    return {
+      ok: false,
+      error: "Isi pesan wajib diisi (maksimal 2000 karakter)."
+    };
+  }
+
+  return { ok: true, data: { content } };
 }
 
 export function slugify(value: string): string {

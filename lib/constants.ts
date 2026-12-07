@@ -119,7 +119,15 @@ export const PAYMENT_STATUS_META: Record<
   PAID: { label: "Lunas", className: "bg-emerald-50 text-emerald-700" },
   FAILED: { label: "Gagal", className: "bg-red-50 text-red-700" },
   EXPIRED: { label: "Kedaluwarsa", className: "bg-slate-200 text-slate-600" },
-  REFUNDED: { label: "Dikembalikan", className: "bg-blue-50 text-[#245bd6]" }
+  REFUNDED: { label: "Dikembalikan", className: "bg-blue-50 text-[#245bd6]" },
+  SIMULATED_PAID: {
+    label: "Lunas (Simulasi)",
+    className: "bg-emerald-50 text-emerald-700"
+  },
+  SIMULATED_REFUNDED: {
+    label: "Dikembalikan (Simulasi)",
+    className: "bg-amber-50 text-amber-700"
+  }
 };
 
 export const PAYMENT_METHODS = [
@@ -145,6 +153,13 @@ export const PAYMENT_METHOD_META: Record<
     label: "Transfer Bank",
     description: "Transfer antarbank melalui penyedia pembayaran."
   }
+};
+
+export const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  VIRTUAL_ACCOUNT: "Virtual Account",
+  QRIS: "QRIS",
+  BANK_TRANSFER: "Transfer Bank",
+  SIMULASI_PEMBAYARAN_KAMPUS: "Simulasi Pembayaran Kampus"
 };
 
 export const VERIFICATION_STATUS_META: Record<
@@ -193,4 +208,11 @@ export function formatDateTimeID(date: Date | string): string {
     hour: "2-digit",
     minute: "2-digit"
   }).format(typeof date === "string" ? new Date(date) : date);
+}
+
+export function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 1).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }

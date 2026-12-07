@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageSquare,
   Plus,
   ReceiptText,
   Settings,
@@ -21,29 +22,51 @@ import {
 
 interface DashboardNavProps {
   userName: string;
+  userRole?: string;
   unreadNotifications: number;
+  unreadMessages?: number;
+  pendingVerifications?: number;
 }
 
-export function DashboardNav({ userName, unreadNotifications }: DashboardNavProps) {
+export function DashboardNav({
+  userName,
+  userRole = "STUDENT",
+  unreadNotifications,
+  unreadMessages = 0,
+  pendingVerifications = 0
+}: DashboardNavProps) {
   const pathname = usePathname();
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const primaryItems = [
-    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, exact: true },
-    { href: "/dashboard/orders", label: "Pesanan Saya", icon: ReceiptText, exact: false },
-    { href: "/dashboard/gigs", label: "Jasa Saya", icon: Briefcase, exact: true },
-    { href: "/dashboard/gigs/new", label: "Tambah Jasa", icon: Plus, exact: false },
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+    { href: "/dashboard/orders", label: "Pesanan Saya", icon: ReceiptText },
+    {
+      href: "/dashboard/messages",
+      label: "Pesan",
+      icon: MessageSquare,
+      badge: unreadMessages > 0 ? unreadMessages : undefined
+    },
+    { href: "/dashboard/gigs", label: "Jasa Saya", icon: Briefcase },
+    { href: "/dashboard/gigs/new", label: "Tambah Jasa", icon: Plus },
     {
       href: "/dashboard/notifications",
       label: "Notifikasi",
       icon: Bell,
-      exact: false,
       badge: unreadNotifications > 0 ? unreadNotifications : undefined
     },
-    { href: "/dashboard/verification", label: "Verifikasi", icon: CheckCircle2, exact: false },
-    { href: "/dashboard/profile", label: "Pengaturan Profil", icon: Settings, exact: false }
+    {
+      href: "/dashboard/verification",
+      label: "Verifikasi",
+      icon: CheckCircle2,
+      badge:
+        userRole === "ADMIN" && pendingVerifications > 0
+          ? pendingVerifications
+          : undefined
+    },
+    { href: "/dashboard/profile", label: "Pengaturan Profil", icon: Settings }
   ];
 
   async function handleLogout() {
@@ -57,15 +80,22 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
     }
   }
 
-  function isItemActive(href: string, exact: boolean) {
-    if (href.includes("?")) return false;
-    return exact ? pathname === href : pathname.startsWith(href);
+  function isItemActive(href: string) {
+    if (href === "/dashboard") return pathname === "/dashboard";
+    if (href === "/dashboard/gigs") {
+      return (
+        pathname === "/dashboard/gigs" ||
+        (pathname.startsWith("/dashboard/gigs/") &&
+          pathname !== "/dashboard/gigs/new")
+      );
+    }
+    return pathname === href || pathname.startsWith(`${href}/`);
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#142b62] p-5 text-white lg:rounded-[24px] lg:shadow-soft">
+    <div className="flex h-full flex-col justify-between overflow-y-auto bg-[#142b62] p-5 text-white lg:rounded-[24px] lg:shadow-soft">
       <div>
-        <div className="flex items-center justify-between px-2 pt-1 pb-6">
+        <div className="flex items-center justify-between px-2 pt-1 pb-5">
           <Link
             href="/"
             onClick={() => setMobileOpen(false)}
@@ -90,10 +120,17 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
           </button>
         </div>
 
+        <div className="mb-4 rounded-xl bg-white/10 px-3 py-2.5">
+          <p className="truncate text-xs font-extrabold text-white">{userName}</p>
+          <p className="mt-0.5 text-[10px] font-bold uppercase tracking-wider text-blue-200">
+            {userRole === "ADMIN" ? "Admin Simulasi" : "Mahasiswa"}
+          </p>
+        </div>
+
         <nav className="space-y-1" aria-label="Menu Utama Dashboard">
           {primaryItems.map((item) => {
             const Icon = item.icon;
-            const active = isItemActive(item.href, item.exact);
+            const active = isItemActive(item.href);
             return (
               <Link
                 key={item.href}
@@ -120,7 +157,7 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
         </nav>
       </div>
 
-      <div className="mt-6 border-t border-white/15 pt-4 space-y-1">
+      <div className="mt-6 space-y-1 border-t border-white/15 pt-4">
         <Link
           href="/gigs"
           onClick={() => setMobileOpen(false)}
@@ -152,6 +189,8 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
     </div>
   );
 
+  const totalBadge = unreadNotifications + unreadMessages;
+
   return (
     <>
       {/* Mobile Top Bar */}
@@ -172,6 +211,11 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
         >
           <Menu size={16} />
           <span>Menu</span>
+          {totalBadge > 0 && (
+            <span className="rounded-full bg-[#ff922e] px-1.5 py-0.5 text-[10px] font-extrabold">
+              {totalBadge}
+            </span>
+          )}
         </button>
       </div>
 
@@ -190,7 +234,7 @@ export function DashboardNav({ userName, unreadNotifications }: DashboardNavProp
 
       {/* Desktop Sidebar */}
       <aside className="hidden w-[240px] shrink-0 lg:block xl:w-[252px]">
-        <div className="sticky top-5 h-[calc(100dvh-40px)] min-h-[560px]">
+        <div className="sticky top-5 h-[calc(100dvh-40px)] min-h-[580px]">
           {sidebarContent}
         </div>
       </aside>

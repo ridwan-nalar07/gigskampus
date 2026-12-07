@@ -1,0 +1,15 @@
+.git
+.gitignore
+.next
+node_modules
+.env
+.env.*
+!.env.example
+prisma/*.db
+prisma/*.db-journal
+storage/uploads/*
+tests
+vitest.config.ts
+*.log
+README.md
+tsconfig.tsbuildinfo

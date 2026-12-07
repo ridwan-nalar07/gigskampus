@@ -9,7 +9,7 @@ export default async function DashboardVerificationPage() {
     redirect("/login");
   }
 
-  const [myRequests, pendingAdminRequests] = await Promise.all([
+  const [myRequests, pendingAdminRequests, reviewedAdminRequests] = await Promise.all([
     prisma.verificationRequest.findMany({
       where: { userId: user.id },
       orderBy: { submittedAt: "desc" }
@@ -22,8 +22,30 @@ export default async function DashboardVerificationPage() {
             user: { select: { id: true, name: true, email: true } }
           }
         })
+      : Promise.resolve([]),
+    user.role === "ADMIN"
+      ? prisma.verificationRequest.findMany({
+          where: { status: { in: ["VERIFIED", "REJECTED"] } },
+          orderBy: { reviewedAt: "desc" },
+          take: 8,
+          include: {
+            user: { select: { id: true, name: true, email: true } }
+          }
+        })
       : Promise.resolve([])
   ]);
+
+  const safeUserProps = {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    studentId: user.studentId,
+    faculty: user.faculty,
+    major: user.major,
+    role: user.role,
+    verificationStatus: user.verificationStatus,
+    verificationNote: user.verificationNote
+  };
 
   return (
     <div className="space-y-6">
@@ -40,7 +62,7 @@ export default async function DashboardVerificationPage() {
       </div>
 
       <VerificationClient
-        user={user}
+        user={safeUserProps}
         myRequests={myRequests.map((r) => ({
           id: r.id,
           studentId: r.studentId,
@@ -53,6 +75,18 @@ export default async function DashboardVerificationPage() {
           reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null
         }))}
         pendingAdminRequests={pendingAdminRequests.map((r) => ({
+          id: r.id,
+          studentId: r.studentId,
+          faculty: r.faculty,
+          major: r.major,
+          documentNote: r.documentNote,
+          status: r.status,
+          rejectionReason: r.rejectionReason,
+          submittedAt: r.submittedAt.toISOString(),
+          reviewedAt: r.reviewedAt ? r.reviewedAt.toISOString() : null,
+          user: r.user
+        }))}
+        reviewedAdminRequests={reviewedAdminRequests.map((r) => ({
           id: r.id,
           studentId: r.studentId,
           faculty: r.faculty,

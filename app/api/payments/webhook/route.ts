@@ -3,6 +3,8 @@ import { createNotification, recordActivity } from "@/lib/activity";
 import { getPaymentProvider } from "@/lib/payment/provider";
 import { prisma } from "@/lib/prisma";
 
+const ALLOWED_WEBHOOK_STATUSES = new Set(["PAID", "FAILED", "EXPIRED"]);
+
 export async function POST(request: NextRequest) {
   try {
     const rawBody = await request.text();
@@ -23,22 +25,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const payload = JSON.parse(rawBody) as {
+    let payload: {
       paymentReference?: string;
       amount?: number;
       status?: "PAID" | "FAILED" | "EXPIRED";
       providerTransactionId?: string;
     };
 
-    if (!payload.paymentReference || !payload.status) {
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
       return NextResponse.json(
-        { error: "Payload webhook tidak lengkap." },
+        { error: "Format payload webhook tidak valid." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !payload ||
+      typeof payload.paymentReference !== "string" ||
+      !payload.paymentReference.trim() ||
+      typeof payload.status !== "string" ||
+      !ALLOWED_WEBHOOK_STATUSES.has(payload.status)
+    ) {
+      return NextResponse.json(
+        { error: "Payload webhook tidak lengkap atau status tidak valid." },
         { status: 400 }
       );
     }
 
     const payment = await prisma.payment.findUnique({
-      where: { paymentReference: payload.paymentReference },
+      where: { paymentReference: payload.paymentReference.trim() },
       include: { order: true }
     });
 

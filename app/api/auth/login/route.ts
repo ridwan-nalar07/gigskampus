@@ -51,7 +51,10 @@ export async function POST(request: NextRequest) {
           studentId: user.studentId,
           university: user.university,
           faculty: user.faculty,
-          major: user.major
+          major: user.major,
+          avatar: user.avatar,
+          role: user.role,
+          verificationStatus: user.verificationStatus
         }
       },
       { status: 200 }

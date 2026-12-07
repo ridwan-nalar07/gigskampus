@@ -1,0 +1,25 @@
+services:
+  gigskampus:
+    image: ghcr.io/nurdiansyah-pratama/gigskampus:latest
+    container_name: gigskampus-app
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: file:/app/data/gigskampus.db
+      AUTH_SECRET: ${AUTH_SECRET:-ganti-dengan-secret-acak-minimal-32-karakter}
+      SEED_ON_START: ${SEED_ON_START:-true}
+      PAYMENT_GATEWAY_PROVIDER: ${PAYMENT_GATEWAY_PROVIDER:-}
+      PAYMENT_GATEWAY_SERVER_KEY: ${PAYMENT_GATEWAY_SERVER_KEY:-}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
+    volumes:
+      - gigskampus_data:/app/data
+      - gigskampus_uploads:/app/storage/uploads
+    restart: unless-stopped
+
+volumes:
+  gigskampus_data:
+  gigskampus_uploads:

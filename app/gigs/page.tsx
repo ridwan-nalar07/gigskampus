@@ -1,6 +1,7 @@
 import Link from "next/link";
 import {
   ArrowRight,
+  BadgeCheck,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -8,7 +9,9 @@ import {
   GraduationCap,
   Image as ImageIcon,
   PlusCircle,
-  Search
+  Search,
+  Star,
+  X
 } from "lucide-react";
 import { BrandLogo } from "@/components/BrandLogo";
 import { getCurrentUser } from "@/lib/auth";
@@ -51,17 +54,24 @@ export default async function GigsCatalogPage({
         ? ({ price: "desc" } as const)
         : ({ createdAt: "desc" } as const);
 
+  const searchFilter = q
+    ? {
+        OR: [
+          { title: { contains: q } },
+          { description: { contains: q } },
+          { category: { name: { contains: q } } },
+          { seller: { name: { contains: q } } }
+        ]
+      }
+    : {};
+
   const whereClause =
     activeTab === "mine" && user
       ? {
           sellerId: user.id,
           ...(statusFilter ? { status: statusFilter } : {}),
           ...(categorySlug ? { category: { slug: categorySlug } } : {}),
-          ...(q
-            ? {
-                OR: [{ title: { contains: q } }, { description: { contains: q } }]
-              }
-            : {})
+          ...searchFilter
         }
       : {
           status: "PUBLISHED",
@@ -74,11 +84,7 @@ export default async function GigsCatalogPage({
           ...(maxPriceNum && Number.isFinite(maxPriceNum) && maxPriceNum > 0
             ? { price: { lte: maxPriceNum } }
             : {}),
-          ...(q
-            ? {
-                OR: [{ title: { contains: q } }, { description: { contains: q } }]
-              }
-            : {})
+          ...searchFilter
         };
 
   const [categories, totalCount, gigs] = await Promise.all([
@@ -96,14 +102,25 @@ export default async function GigsCatalogPage({
             id: true,
             name: true,
             faculty: true,
-            major: true
+            major: true,
+            verificationStatus: true
           }
-        }
+        },
+        reviews: { select: { rating: true } },
+        _count: { select: { orders: true } }
       }
     })
   ]);
 
   const totalPages = Math.max(1, Math.ceil(totalCount / PAGE_SIZE));
+  const hasActiveFilter = Boolean(
+    q ||
+      categorySlug ||
+      statusFilter ||
+      searchParams.minPrice ||
+      searchParams.maxPrice ||
+      sort !== "latest"
+  );
 
   function buildPageHref(pageNum: number) {
     const params = new URLSearchParams();
@@ -118,17 +135,33 @@ export default async function GigsCatalogPage({
     return `/gigs?${params.toString()}`;
   }
 
+  function buildCategoryHref(slug?: string) {
+    const params = new URLSearchParams();
+    if (user && activeTab === "mine") params.set("tab", "mine");
+    if (slug) params.set("category", slug);
+    const qs = params.toString();
+    return qs ? `/gigs?${qs}` : "/gigs";
+  }
+
   return (
     <div className="min-h-screen bg-[#f8faff] text-slate-900">
       <header className="sticky top-0 z-20 bg-[#101114] text-white">
         <div className="mx-auto flex h-[68px] w-[min(1160px,calc(100%-32px))] items-center justify-between gap-4">
           <BrandLogo />
-          <Link
-            href={user ? "/dashboard" : "/login"}
-            className="rounded-xl bg-[#2862dc] px-5 py-2.5 text-sm font-extrabold text-white transition hover:bg-[#1e53c5]"
-          >
-            {user ? "Dashboard" : "Login"}
-          </Link>
+          <div className="flex items-center gap-2 sm:gap-3">
+            <Link
+              href="/"
+              className="rounded-xl px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:bg-white/10 hover:text-white sm:text-sm"
+            >
+              Beranda
+            </Link>
+            <Link
+              href={user ? "/dashboard" : "/login"}
+              className="rounded-xl bg-[#2862dc] px-5 py-2.5 text-xs font-extrabold text-white transition hover:bg-[#1e53c5] sm:text-sm"
+            >
+              {user ? "Dashboard" : "Login"}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -178,16 +211,23 @@ export default async function GigsCatalogPage({
             </div>
           )}
 
-          <form action="/gigs" method="GET" className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          <form
+            action="/gigs"
+            method="GET"
+            className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-6"
+          >
             {user && <input type="hidden" name="tab" value={activeTab} />}
 
             <div className="relative lg:col-span-2">
-              <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+              <Search
+                size={18}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+              />
               <input
                 type="text"
                 name="q"
                 defaultValue={q}
-                placeholder="Cari nama jasa..."
+                placeholder="Cari jasa desain, coding, nama penyedia..."
                 className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm outline-none focus:border-[#2862dc]"
               />
             </div>
@@ -258,15 +298,58 @@ export default async function GigsCatalogPage({
               </button>
             </div>
           </form>
+
+          {/* Quick Category Pills */}
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Link
+              href={buildCategoryHref()}
+              className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                !categorySlug
+                  ? "bg-[#142b62] text-white"
+                  : "border border-blue-200/80 bg-white/85 text-slate-600 hover:border-[#2862dc] hover:text-[#245bd6]"
+              }`}
+            >
+              Semua
+            </Link>
+            {categories.map((cat) => (
+              <Link
+                key={cat.id}
+                href={buildCategoryHref(cat.slug)}
+                className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                  categorySlug === cat.slug
+                    ? "bg-[#2862dc] text-white"
+                    : "border border-blue-200/80 bg-white/85 text-slate-600 hover:border-[#2862dc] hover:text-[#245bd6]"
+                }`}
+              >
+                {cat.name}
+              </Link>
+            ))}
+          </div>
         </div>
 
-        <section className="mt-8">
+        <section className="mt-7">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-bold text-slate-600">
+              Menampilkan <span className="text-[#182b5b]">{totalCount}</span> jasa tersedia
+              {q ? ` untuk "${q}"` : ""}
+            </p>
+            {hasActiveFilter && (
+              <Link
+                href={buildCategoryHref()}
+                className="inline-flex items-center gap-1 rounded-full bg-slate-200/80 px-3 py-1 text-[11px] font-bold text-slate-700 transition hover:bg-slate-300/80"
+              >
+                <X size={12} />
+                <span>Reset Filter</span>
+              </Link>
+            )}
+          </div>
+
           {gigs.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-10 text-center">
               <p className="text-base font-bold text-[#182b5b]">
                 {activeTab === "mine"
                   ? "Anda belum memiliki jasa yang sesuai filter ini."
-                  : "Belum ada jasa mahasiswa lain yang sesuai."}
+                  : "Belum ada jasa mahasiswa yang sesuai."}
               </p>
               <p className="mt-1 text-sm text-slate-500">
                 {activeTab === "mine"
@@ -297,6 +380,14 @@ export default async function GigsCatalogPage({
               <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {gigs.map((gig) => {
                   const statusMeta = GIG_STATUS_META[gig.status as GigStatus];
+                  const avgRating =
+                    gig.reviews.length > 0
+                      ? (
+                          gig.reviews.reduce((sum, r) => sum + r.rating, 0) /
+                          gig.reviews.length
+                        ).toFixed(1)
+                      : null;
+
                   return (
                     <article
                       key={gig.id}
@@ -317,13 +408,23 @@ export default async function GigsCatalogPage({
                         </div>
 
                         <div className="p-5 pb-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-[#245bd6]">
-                              {gig.category.name}
-                            </span>
-                            {activeTab === "mine" && statusMeta && (
-                              <span className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-bold ${statusMeta.className}`}>
-                                {statusMeta.label}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-block rounded-full bg-blue-50 px-3 py-1 text-[11px] font-bold text-[#245bd6]">
+                                {gig.category.name}
+                              </span>
+                              {activeTab === "mine" && statusMeta && (
+                                <span
+                                  className={`inline-block rounded-full px-2.5 py-1 text-[10px] font-bold ${statusMeta.className}`}
+                                >
+                                  {statusMeta.label}
+                                </span>
+                              )}
+                            </div>
+                            {avgRating && (
+                              <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
+                                <Star size={13} className="fill-amber-400 text-amber-400" />
+                                {avgRating} ({gig.reviews.length})
                               </span>
                             )}
                           </div>
@@ -340,11 +441,22 @@ export default async function GigsCatalogPage({
 
                       <div className="p-5">
                         <div className="border-t border-slate-100 pt-4">
-                          <div className="flex items-center gap-2 text-xs text-slate-600">
-                            <GraduationCap size={14} className="text-[#ff922e]" />
-                            <span className="font-semibold text-slate-800">{gig.seller.name}</span>
+                          <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                            <GraduationCap size={14} className="shrink-0 text-[#ff922e]" />
+                            <span className="truncate font-semibold text-slate-800">
+                              {gig.seller.name}
+                            </span>
+                            {gig.seller.verificationStatus === "VERIFIED" && (
+                              <BadgeCheck
+                                size={14}
+                                className="shrink-0 text-emerald-600"
+                                aria-label="Mahasiswa Terverifikasi"
+                              />
+                            )}
                             {gig.seller.major && (
-                              <span className="truncate text-slate-400">• {gig.seller.major}</span>
+                              <span className="truncate text-slate-400">
+                                • {gig.seller.major}
+                              </span>
                             )}
                           </div>
 

@@ -25,6 +25,7 @@ export async function GET(
             university: true,
             faculty: true,
             major: true,
+            avatar: true,
             verificationStatus: true
           }
         },
@@ -88,17 +89,23 @@ export async function PATCH(
     }
 
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
-    if (!body) {
+    if (!body || typeof body !== "object") {
       return NextResponse.json({ error: "Data tidak valid." }, { status: 400 });
     }
 
     // Quick status toggle (e.g. from Jasa Saya list)
-    if (
-      Object.keys(body).length === 1 &&
-      typeof body.status === "string" &&
-      GIG_STATUSES.includes(body.status.toUpperCase() as GigStatus)
-    ) {
-      const nextStatus = body.status.toUpperCase() as GigStatus;
+    const keys = Object.keys(body);
+    if (keys.length === 1 && keys[0] === "status") {
+      const rawStatus =
+        typeof body.status === "string" ? body.status.trim().toUpperCase() : "";
+      if (!GIG_STATUSES.includes(rawStatus as GigStatus)) {
+        return NextResponse.json(
+          { error: "Status publikasi jasa tidak valid." },
+          { status: 400 }
+        );
+      }
+
+      const nextStatus = rawStatus as GigStatus;
       const updated = await prisma.$transaction(async (tx) => {
         const saved = await tx.gig.update({
           where: { id },
@@ -230,6 +237,17 @@ export async function DELETE(
     }
 
     if (existing._count.orders > 0) {
+      if (existing.status === "ARCHIVED" && !existing.isActive) {
+        return NextResponse.json(
+          {
+            archived: true,
+            gig: existing,
+            message: "Jasa ini sudah berada di arsip."
+          },
+          { status: 200 }
+        );
+      }
+
       // Preserve transaction history by archiving instead of deleting
       const archived = await prisma.$transaction(async (tx) => {
         const saved = await tx.gig.update({
